@@ -21,6 +21,8 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Read publication and edit times from Git
         run: python3 scripts/post_timestamps.py
+      - name: Bundle the interactive neural cellular automaton
+        run: node scripts/bundle-smiley.cjs .
       - uses: actions/configure-pages@v5
       - uses: actions/jekyll-build-pages@v1
         with:

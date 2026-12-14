@@ -321,13 +321,14 @@
       let timer;
       const fail = () => {
         stop();block.dataset.state = 'error';load.hidden = false;load.textContent = 'Retry';status.hidden = false;
-        controls.hidden = false;
+        controls.hidden = open.hidden = false;
         status.textContent = autoLoad ? 'Demo could not load. Retry.' : 'Emulator could not load. Retry or open it in a separate tab.';
       };
       const receive = event => {
         if (event.source !== frame.contentWindow) return;
         if (event.data?.type === 'blog-demo-ready') {
           view.clearTimeout(timer);block.dataset.state = 'ready';load.hidden = true;fullscreen.hidden = autoLoad;
+          controls.hidden = open.hidden = autoLoad;
           status.hidden = autoLoad;status.textContent = autoLoad ? '' : 'Emulator ready.';
           const text = typeof event.data.caption === 'string' ? event.data.caption.trim().slice(0, 500) : '';
           if (text) demoCaptions.set(block, text);else demoCaptions.delete(block);
@@ -336,7 +337,14 @@
         } else if (event.data?.type === 'blog-demo-error') fail();
       };
       view.addEventListener('message', receive);frame.addEventListener('error', fail);
-      timer = view.setTimeout(fail, 20000);
+      // A slow connection is not a failed simulation. Keep listening for
+      // readiness on the original frame, with an explicit way to retry.
+      timer = view.setTimeout(() => {
+        if (!autoLoad) return fail();
+        controls.hidden = open.hidden = status.hidden = load.hidden = load.disabled = false;
+        load.textContent = 'Retry';
+        status.textContent = 'Still loading. You can wait or open the demo in a separate tab.';
+      }, 20000);
       demoCleanup.set(block, () => {
         view.clearTimeout(timer);view.removeEventListener('message', receive);frame.removeEventListener('error', fail);
       });

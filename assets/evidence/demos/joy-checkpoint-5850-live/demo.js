@@ -469,6 +469,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (data.iteration !== 8000 || grown.iteration !== data.iteration || grown.model_sha256 !== data.model_sha256) {
       throw new Error("The embedded checkpoint and grown state do not match.");
     }
+    // The single-file Pages build stores weights in lossless float32 form.
+    for (const [key, values] of Object.entries(data.weights)) {
+      if (typeof values === "string") data.weights[key] = unpackFloats(values);
+    }
     const width = data.width, height = data.height, channels = data.channels;
     // Keep the same visible scale, with a small simulated margin offscreen.
     // Nothing wraps; the fixed outer rim absorbs cells that travel too far.
@@ -521,19 +525,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (descriptor.encoding !== "base64-float32-le" || descriptor.layout !== "NHWC") {
         throw new Error("Unsupported embedded state encoding.");
       }
-      const bytes = Uint8Array.from(atob(descriptor.data), character => character.charCodeAt(0));
-      if (bytes.length !== count * 4) throw new Error("Embedded state dimensions do not match.");
+      return unpackFloats(descriptor.data, count);
+    }
+    function unpackFloats(encoded, count) {
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+      if (count === undefined) count = bytes.length / 4;
+      if (bytes.length !== count * 4 || !Number.isInteger(count)) throw new Error("Embedded state dimensions do not match.");
       const view = new DataView(bytes.buffer);
       const values = new Float32Array(count);
       for (let i = 0; i < count; i++) values[i] = view.getFloat32(i * 4, true);
       if (!values.every(Number.isFinite)) throw new Error("Embedded state contains invalid values.");
       return values;
-    }
-    const originalGrown = decode(grown, width * height * channels);
-    const grownState = new Float32Array(worldWidth * worldHeight * channels);
-    for (let y = 0; y < height; y++) {
-      grownState.set(originalGrown.subarray(y * width * channels, (y + 1) * width * channels),
-        ((y + margin) * worldWidth + margin) * channels);
     }
     const target = decode(data.target, width * height * 4);
 
@@ -566,6 +570,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     function announce(text) { $("[data-announcement]").textContent = text; }
     function clearFailure() { $("[data-failure]").hidden = true; }
     function restore() {
+      // Reset and normal growth use only the seed. Defer the saved example until requested.
+      const originalGrown = decode(grown, width * height * channels);
+      const grownState = new Float32Array(worldWidth * worldHeight * channels);
+      for (let y = 0; y < height; y++) {
+        grownState.set(originalGrown.subarray(y * width * channels, (y + 1) * width * channels),
+          ((y + margin) * worldWidth + margin) * channels);
+      }
       cancelClick();
       setRunning(false);
       engine.loadState(grownState, grown.steps);
